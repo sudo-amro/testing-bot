@@ -11,6 +11,7 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  StringSelectMenuBuilder,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -33,6 +34,46 @@ if (!DISCORD_TOKEN || !CLIENT_ID || !GUILD_ID) {
 const client = new Client({
   intents: [GatewayIntentBits.Guilds],
 });
+
+function isTicketStaff(interaction) {
+  return Boolean(
+    interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ||
+      (SUPPORT_ROLE_ID && interaction.member?.roles?.cache?.has(SUPPORT_ROLE_ID)) ||
+      (process.env.DEV_ROLE_ID &&
+        interaction.member?.roles?.cache?.has(process.env.DEV_ROLE_ID))
+  );
+}
+
+function ticketControls(claimed = false) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("ticket:claim")
+      .setLabel(claimed ? "Ticket claimed" : "Claim ticket")
+      .setEmoji("🙋")
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(claimed),
+    new ButtonBuilder()
+      .setCustomId("ticket:move")
+      .setLabel("Move category")
+      .setEmoji("📁")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId("ticket:close")
+      .setLabel("Close ticket")
+      .setEmoji("🔒")
+      .setStyle(ButtonStyle.Danger)
+  );
+}
+
+function closeTicketControl() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("ticket:close")
+      .setLabel("Close ticket")
+      .setEmoji("🔒")
+      .setStyle(ButtonStyle.Danger)
+  );
+}
 
 const commands = [
   new SlashCommandBuilder()
@@ -347,9 +388,7 @@ client.on("interactionCreate", async interaction => {
           });
         }
 
-        const allowedChannels = (
-          process.env.SAY_ALLOWED_CHANNEL_IDS || ""
-        )
+        const allowedChannels = (process.env.SAY_ALLOWED_CHANNEL_IDS || "")
           .split(",")
           .map(id => id.trim())
           .filter(Boolean);
@@ -677,19 +716,140 @@ client.on("interactionCreate", async interaction => {
 
       await ticket.send({
         content:
-          `<@${reporterId}> ` +
-          `${SUPPORT_ROLE_ID ? `<@&${SUPPORT_ROLE_ID}>` : ""}\n` +
+          `<@${reporterId}>\n` +
           `The developers need more information about your software report: ${interaction.channel.url}\n` +
           "Please reply here with any additional details.",
-        allowedMentions: {
-          users: [reporterId],
-          roles: SUPPORT_ROLE_ID ? [SUPPORT_ROLE_ID] : [],
-        },
+        components: [closeTicketControl()],
+        allowedMentions: { users: [reporterId] },
       });
 
       return interaction.reply({
         content: `Follow-up ticket created: ${ticket}`,
         ephemeral: true,
+      });
+    }
+
+    // Claim a normal support ticket. This only updates the ticket message;
+    // it deliberately does not change channel permission overwrites.
+    if (interaction.isButton() && interaction.customId === "ticket:claim") {
+      const channel = interaction.channel;
+      if (!channel?.topic?.startsWith("ticket-owner:")) {
+        return interaction.reply({
+          content: "This channel is not a ticket.",
+          ephemeral: true,
+        });
+      }
+
+      if (!isTicketStaff(interaction)) {
+        return interaction.reply({
+          content: "Only support staff can claim tickets.",
+          ephemeral: true,
+        });
+      }
+
+      const alreadyClaimed = interaction.message.content.match(
+        /\n\n📌 \*\*Claimed by:\*\* <@\d+>\.?$/
+      );
+      if (alreadyClaimed) {
+        return interaction.reply({
+          content: "This ticket has already been claimed.",
+          ephemeral: true,
+        });
+      }
+
+      return interaction.update({
+        content:
+          `${interaction.message.content}\n\n` +
+          `📌 **Claimed by:** <@${interaction.user.id}>`,
+        components: [ticketControls(true)],
+        allowedMentions: { users: [interaction.user.id] },
+      });
+    }
+
+    // Show available category destinations for a ticket.
+    if (interaction.isButton() && interaction.customId === "ticket:move") {
+      const channel = interaction.channel;
+      if (!channel?.topic?.startsWith("ticket-owner:")) {
+        return interaction.reply({
+          content: "This channel is not a ticket.",
+          ephemeral: true,
+        });
+      }
+
+      if (!isTicketStaff(interaction)) {
+        return interaction.reply({
+          content: "Only support staff can move tickets.",
+          ephemeral: true,
+        });
+      }
+
+      const categories = (await interaction.guild.channels.fetch())
+        .filter(category => category?.type === ChannelType.GuildCategory)
+        .first(25);
+
+      if (!categories.length) {
+        return interaction.reply({
+          content: "There are no categories available in this server.",
+          ephemeral: true,
+        });
+      }
+
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId("ticket:move-category")
+        .setPlaceholder("Choose a category for this ticket")
+        .addOptions(
+          categories.map(category => ({
+            label: category.name.slice(0, 100),
+            value: category.id,
+            description:
+              category.id === channel.parentId ? "Current category" : undefined,
+          }))
+        );
+
+      return interaction.reply({
+        content: "Choose the category to move this ticket into:",
+        components: [new ActionRowBuilder().addComponents(menu)],
+        ephemeral: true,
+      });
+    }
+
+    // Apply the selected category without syncing/replacing channel permissions.
+    if (
+      interaction.isStringSelectMenu() &&
+      interaction.customId === "ticket:move-category"
+    ) {
+      const channel = interaction.channel;
+      if (!channel?.topic?.startsWith("ticket-owner:")) {
+        return interaction.reply({
+          content: "This channel is not a ticket.",
+          ephemeral: true,
+        });
+      }
+
+      if (!isTicketStaff(interaction)) {
+        return interaction.reply({
+          content: "Only support staff can move tickets.",
+          ephemeral: true,
+        });
+      }
+
+      const categoryId = interaction.values[0];
+      const category = await interaction.guild.channels.fetch(categoryId);
+      if (!category || category.type !== ChannelType.GuildCategory) {
+        return interaction.update({
+          content: "That category could not be found.",
+          components: [],
+        });
+      }
+
+      await channel.setParent(category.id, {
+        lockPermissions: false,
+        reason: `Ticket moved by ${interaction.user.tag}`,
+      });
+
+      return interaction.update({
+        content: `Ticket moved to **${category.name}**. Existing channel permissions were kept.`,
+        components: [],
       });
     }
 
@@ -770,14 +930,6 @@ client.on("interactionCreate", async interaction => {
         reason: `Ticket opened by ${user.tag}`,
       });
 
-      const closeRow = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("ticket:close")
-          .setLabel("Close ticket")
-          .setEmoji("🔒")
-          .setStyle(ButtonStyle.Danger)
-      );
-
       const supportRoleMention = SUPPORT_ROLE_ID
         ? `<@&${SUPPORT_ROLE_ID}>`
         : "";
@@ -786,7 +938,7 @@ client.on("interactionCreate", async interaction => {
         content:
           `${user} ${supportRoleMention}\n` +
           "Please describe your issue. The support team will reply here.",
-        components: [closeRow],
+        components: [ticketControls()],
         allowedMentions: {
           users: [user.id],
           roles: SUPPORT_ROLE_ID ? [SUPPORT_ROLE_ID] : [],
