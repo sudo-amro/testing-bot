@@ -14,7 +14,6 @@ const {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-
 } = require("discord.js");
 
 const {
@@ -142,26 +141,23 @@ const commands = [
         .setRequired(true)
     ),
 
-
   new SlashCommandBuilder()
     .setName("ticket-panel")
     .setDescription("Posts the ticket panel.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
-  
-    new SlashCommandBuilder()
+
+  new SlashCommandBuilder()
     .setName("bug-panel")
     .setDescription("Posts the software problem report panel.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
-
 ].map(command => command.toJSON());
 
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
-  await rest.put(
-    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: commands }
-  );
+  await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), {
+    body: commands,
+  });
 
   console.log("Slash commands registered.");
 }
@@ -172,6 +168,7 @@ client.once("ready", () => {
 
 client.on("interactionCreate", async interaction => {
   try {
+    // Slash commands
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "ping") {
         return interaction.reply({
@@ -180,7 +177,8 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-            const reason = interaction.options.getString("reason") || "No reason provided.";
+      const reason =
+        interaction.options.getString("reason") || "No reason provided.";
 
       if (interaction.commandName === "kick") {
         const user = interaction.options.getUser("user");
@@ -188,28 +186,36 @@ client.on("interactionCreate", async interaction => {
 
         if (!member.kickable) {
           return interaction.reply({
-            content: "I cannot kick that member. Check my role position and permissions.",
+            content:
+              "I cannot kick that member. Check my role position and permissions.",
             ephemeral: true,
           });
         }
 
         await member.kick(reason);
-        return interaction.reply({ content: `Kicked ${user.tag}. Reason: ${reason}` });
+        return interaction.reply({
+          content: `Kicked ${user.tag}. Reason: ${reason}`,
+        });
       }
 
       if (interaction.commandName === "ban") {
         const user = interaction.options.getUser("user");
-        const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+        const member = await interaction.guild.members
+          .fetch(user.id)
+          .catch(() => null);
 
         if (member && !member.bannable) {
           return interaction.reply({
-            content: "I cannot ban that member. Check my role position and permissions.",
+            content:
+              "I cannot ban that member. Check my role position and permissions.",
             ephemeral: true,
           });
         }
 
         await interaction.guild.members.ban(user.id, { reason });
-        return interaction.reply({ content: `Banned ${user.tag}. Reason: ${reason}` });
+        return interaction.reply({
+          content: `Banned ${user.tag}. Reason: ${reason}`,
+        });
       }
 
       if (interaction.commandName === "timeout") {
@@ -219,7 +225,8 @@ client.on("interactionCreate", async interaction => {
 
         if (!member.moderatable) {
           return interaction.reply({
-            content: "I cannot timeout that member. Check my role position and permissions.",
+            content:
+              "I cannot timeout that member. Check my role position and permissions.",
             ephemeral: true,
           });
         }
@@ -233,7 +240,10 @@ client.on("interactionCreate", async interaction => {
       if (interaction.commandName === "clear") {
         const amount = interaction.options.getInteger("amount");
 
-        if (!interaction.channel.isTextBased() || !interaction.channel.bulkDelete) {
+        if (
+          !interaction.channel.isTextBased() ||
+          !interaction.channel.bulkDelete
+        ) {
           return interaction.reply({
             content: "This command can only be used in a text channel.",
             ephemeral: true,
@@ -261,8 +271,11 @@ client.on("interactionCreate", async interaction => {
       }
 
       if (interaction.commandName === "userinfo") {
-        const user = interaction.options.getUser("user") || interaction.user;
-        const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+        const user =
+          interaction.options.getUser("user") || interaction.user;
+        const member = await interaction.guild.members
+          .fetch(user.id)
+          .catch(() => null);
         const joined = member?.joinedTimestamp
           ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:D>`
           : "Not a server member";
@@ -277,7 +290,11 @@ client.on("interactionCreate", async interaction => {
       }
 
       if (interaction.commandName === "staff") {
-        if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+        if (
+          !interaction.memberPermissions?.has(
+            PermissionFlagsBits.Administrator
+          )
+        ) {
           return interaction.reply({
             content: "Only server administrators can use this command.",
             ephemeral: true,
@@ -294,7 +311,9 @@ client.on("interactionCreate", async interaction => {
         const action = interaction.options.getString("action");
         const user = interaction.options.getUser("user");
         const member = await interaction.guild.members.fetch(user.id);
-        const role = await interaction.guild.roles.fetch(process.env.STAFF_ROLE_ID);
+        const role = await interaction.guild.roles.fetch(
+          process.env.STAFF_ROLE_ID
+        );
 
         if (!role) {
           return interaction.reply({
@@ -305,22 +324,32 @@ client.on("interactionCreate", async interaction => {
 
         if (action === "add") {
           await member.roles.add(role);
-          return interaction.reply({ content: `Added the staff role to ${user.tag}.` });
+          return interaction.reply({
+            content: `Added the staff role to ${user.tag}.`,
+          });
         }
 
         await member.roles.remove(role);
-        return interaction.reply({ content: `Removed the staff role from ${user.tag}.` });
+        return interaction.reply({
+          content: `Removed the staff role from ${user.tag}.`,
+        });
       }
 
       if (interaction.commandName === "say") {
-        if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+        if (
+          !interaction.memberPermissions?.has(
+            PermissionFlagsBits.Administrator
+          )
+        ) {
           return interaction.reply({
             content: "Only server administrators can use this command.",
             ephemeral: true,
           });
         }
 
-        const allowedChannels = (process.env.SAY_ALLOWED_CHANNEL_IDS || "")
+        const allowedChannels = (
+          process.env.SAY_ALLOWED_CHANNEL_IDS || ""
+        )
           .split(",")
           .map(id => id.trim())
           .filter(Boolean);
@@ -346,7 +375,6 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-
       if (interaction.commandName === "ticket-panel") {
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder()
@@ -362,7 +390,7 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-            if (interaction.commandName === "bug-panel") {
+      if (interaction.commandName === "bug-panel") {
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId("bug:open")
@@ -376,7 +404,12 @@ client.on("interactionCreate", async interaction => {
           components: [row],
         });
       }
-          if (interaction.isButton() && interaction.customId === "bug:open") {
+
+      return;
+    }
+
+    // Open the bug-report modal
+    if (interaction.isButton() && interaction.customId === "bug:open") {
       const modal = new ModalBuilder()
         .setCustomId("bug:submit")
         .setTitle("Report a software problem");
@@ -427,11 +460,16 @@ client.on("interactionCreate", async interaction => {
       return interaction.showModal(modal);
     }
 
-    if (interaction.isModalSubmit() && interaction.customId === "bug:submit") {
+    // Submit a bug report
+    if (
+      interaction.isModalSubmit() &&
+      interaction.customId === "bug:submit"
+    ) {
       const forumId = process.env.BUG_FORUM_CHANNEL_ID;
-      const forum = forumId
-        ? await interaction.guild.channels.fetch(forumId).catch(() => null)
-        : null;
+      const forum =
+        forumId && interaction.guild
+          ? await interaction.guild.channels.fetch(forumId).catch(() => null)
+          : null;
 
       if (!forum || forum.type !== ChannelType.GuildForum) {
         return interaction.reply({
@@ -440,11 +478,15 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
+      await interaction.deferReply({ ephemeral: true });
+
       const software = interaction.fields.getTextInputValue("software");
-      const version = interaction.fields.getTextInputValue("version") || "Not provided";
+      const version =
+        interaction.fields.getTextInputValue("version") || "Not provided";
       const summary = interaction.fields.getTextInputValue("summary");
       const details = interaction.fields.getTextInputValue("details");
-      const expected = interaction.fields.getTextInputValue("expected") || "Not provided";
+      const expected =
+        interaction.fields.getTextInputValue("expected") || "Not provided";
 
       const reportButtons = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -466,8 +508,9 @@ client.on("interactionCreate", async interaction => {
         `**Details and reproduction steps:**\n${details}\n\n` +
         `**Expected result:**\n${expected}`;
 
+      const safeSummary = summary.replace(/[\r\n]/g, " ").slice(0, 80);
       const post = await forum.threads.create({
-        name: `Open: ${summary}`.slice(0, 100),
+        name: `Open: ${safeSummary || "Report"}`.slice(0, 100),
         message: {
           content: reportText,
           components: [reportButtons],
@@ -476,13 +519,16 @@ client.on("interactionCreate", async interaction => {
         reason: `Software report submitted by ${interaction.user.tag}`,
       });
 
-      return interaction.reply({
-        content: `Your report has been submitted: ${post.url}`,
-        ephemeral: true,
-      });
+      return interaction.editReply(
+        `Your report has been submitted: ${post.url}`
+      );
     }
 
-    if (interaction.isButton() && interaction.customId.startsWith("bug:fixed:")) {
+    // Mark a bug report as fixed
+    if (
+      interaction.isButton() &&
+      interaction.customId.startsWith("bug:fixed:")
+    ) {
       const isAdmin = interaction.memberPermissions?.has(
         PermissionFlagsBits.Administrator
       );
@@ -500,24 +546,34 @@ client.on("interactionCreate", async interaction => {
       const channel = interaction.channel;
 
       await interaction.update({
-        content: `${interaction.message.content}\n\n✅ **Status: Fixed** — marked by <@${interaction.user.id}>.`,
+        content:
+          `${interaction.message.content}\n\n` +
+          `✅ **Status: Fixed** — marked by <@${interaction.user.id}>.`,
         components: [],
         allowedMentions: { users: [] },
       });
 
       if (channel?.setName) {
-        const newName = channel.name.replace(/^Open:\s*/, "Fixed: ").slice(0, 100);
+        const newName = channel.name
+          .replace(/^Open:\s*/, "Fixed: ")
+          .slice(0, 100);
         await channel.setName(newName).catch(console.error);
       }
 
       if (channel?.setArchived) {
-        await channel.setArchived(true, "Report marked as fixed").catch(console.error);
+        await channel
+          .setArchived(true, "Report marked as fixed")
+          .catch(console.error);
       }
 
       return;
     }
 
-    if (interaction.isButton() && interaction.customId.startsWith("bug:moreinfo:")) {
+    // Create a follow-up ticket requesting more information
+    if (
+      interaction.isButton() &&
+      interaction.customId.startsWith("bug:moreinfo:")
+    ) {
       const isAdmin = interaction.memberPermissions?.has(
         PermissionFlagsBits.Administrator
       );
@@ -527,16 +583,27 @@ client.on("interactionCreate", async interaction => {
 
       if (!isAdmin && !isDeveloper) {
         return interaction.reply({
-          content: "Only developers or administrators can request more information.",
+          content:
+            "Only developers or administrators can request more information.",
           ephemeral: true,
         });
       }
 
       const reporterId = interaction.customId.split(":")[2];
       const guild = interaction.guild;
-      const existingTicket = guild.channels.cache.find(channel =>
-        channel.type === ChannelType.GuildText &&
-        channel.topic === `ticket-owner:${reporterId}`
+
+      if (!guild) {
+        return interaction.reply({
+          content: "This action can only be used in a server.",
+          ephemeral: true,
+        });
+      }
+
+      const channels = await guild.channels.fetch();
+      const existingTicket = channels.find(
+        channel =>
+          channel?.type === ChannelType.GuildText &&
+          channel.topic === `ticket-owner:${reporterId}`
       );
 
       if (existingTicket) {
@@ -546,7 +613,9 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-      const reporter = await guild.members.fetch(reporterId).catch(() => null);
+      const reporter = await guild.members
+        .fetch(reporterId)
+        .catch(() => null);
 
       if (!reporter) {
         return interaction.reply({
@@ -580,9 +649,9 @@ client.on("interactionCreate", async interaction => {
         },
       ];
 
-      if (process.env.SUPPORT_ROLE_ID) {
+      if (SUPPORT_ROLE_ID) {
         permissionOverwrites.push({
-          id: process.env.SUPPORT_ROLE_ID,
+          id: SUPPORT_ROLE_ID,
           allow: [
             PermissionFlagsBits.ViewChannel,
             PermissionFlagsBits.SendMessages,
@@ -591,25 +660,30 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
+      const safeUsername =
+        reporter.user.username
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, "")
+          .slice(0, 20) || "user";
+
       const ticket = await guild.channels.create({
-        name: `ticket-${reporter.user.username.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 20) || "user"}`,
+        name: `ticket-${safeUsername}`,
         type: ChannelType.GuildText,
         topic: `ticket-owner:${reporterId}`,
-        parent: process.env.TICKET_CATEGORY_ID || undefined,
+        parent: TICKET_CATEGORY_ID || undefined,
         permissionOverwrites,
         reason: `Follow-up ticket for software report by ${reporter.user.tag}`,
       });
 
       await ticket.send({
         content:
-          `<@${reporterId}> <@&${process.env.SUPPORT_ROLE_ID || ""}>\n` +
+          `<@${reporterId}> ` +
+          `${SUPPORT_ROLE_ID ? `<@&${SUPPORT_ROLE_ID}>` : ""}\n` +
           `The developers need more information about your software report: ${interaction.channel.url}\n` +
           "Please reply here with any additional details.",
         allowedMentions: {
           users: [reporterId],
-          roles: process.env.SUPPORT_ROLE_ID
-            ? [process.env.SUPPORT_ROLE_ID]
-            : [],
+          roles: SUPPORT_ROLE_ID ? [SUPPORT_ROLE_ID] : [],
         },
       });
 
@@ -619,19 +693,25 @@ client.on("interactionCreate", async interaction => {
       });
     }
 
-
-    
-
     if (!interaction.isButton()) return;
 
+    // Open a support ticket
     if (interaction.customId === "ticket:open") {
       const guild = interaction.guild;
       const user = interaction.user;
 
-      // Check whether this user already has an open ticket.
-      const existingTicket = guild.channels.cache.find(channel =>
-        channel.type === ChannelType.GuildText &&
-        channel.topic === `ticket-owner:${user.id}`
+      if (!guild) {
+        return interaction.reply({
+          content: "Tickets can only be opened in a server.",
+          ephemeral: true,
+        });
+      }
+
+      const channels = await guild.channels.fetch();
+      const existingTicket = channels.find(
+        channel =>
+          channel?.type === ChannelType.GuildText &&
+          channel.topic === `ticket-owner:${user.id}`
       );
 
       if (existingTicket) {
@@ -719,10 +799,11 @@ client.on("interactionCreate", async interaction => {
       });
     }
 
+    // Close a support ticket
     if (interaction.customId === "ticket:close") {
       const channel = interaction.channel;
 
-      const ticketOwnerId = channel.topic?.startsWith("ticket-owner:")
+      const ticketOwnerId = channel?.topic?.startsWith("ticket-owner:")
         ? channel.topic.slice("ticket-owner:".length)
         : null;
 
@@ -733,7 +814,8 @@ client.on("interactionCreate", async interaction => {
 
       if (!isTicketOwner && !isModerator) {
         return interaction.reply({
-          content: "Only the ticket owner or a moderator can close this ticket.",
+          content:
+            "Only the ticket owner or a moderator can close this ticket.",
           ephemeral: true,
         });
       }
